@@ -30,6 +30,20 @@ jobs:
                   text = text.replace(t["checksum"], new)
           open(path, "w", encoding="utf-8").write(text)
           PY
+          # У обёртки пакета нет файла с кодом (пустые папки Git не хранит).
+          # Создаём пустой файл, чтобы пакет собрался.
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open("pkg.json"))
+          for t in d["targets"]:
+              if t.get("type") == "regular":
+                  folder = os.path.join("ffmpeg-kit-spm", t.get("path") or ("Sources/" + t["name"]))
+                  os.makedirs(folder, exist_ok=True)
+                  has = any(f.endswith((".swift", ".m", ".c", ".cpp")) for f in os.listdir(folder))
+                  if not has:
+                      open(os.path.join(folder, "Placeholder.swift"), "w").write("// placeholder\n")
+                      print("created placeholder in", folder)
+          PY
           python3 - <<'PY'
           import json
           d = json.load(open("pkg.json"))
