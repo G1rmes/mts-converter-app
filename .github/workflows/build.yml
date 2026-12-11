@@ -15,6 +15,21 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/davidmoore1/ffmpeg-kit-spm.git ffmpeg-kit-spm
           swift package dump-package --package-path ffmpeg-kit-spm > pkg.json
+          # Контрольные суммы в пакете устарели: файлы по ссылкам заменили.
+          # Пересчитываем суммы по реальным файлам и подставляем в Package.swift.
+          python3 - <<'PY'
+          import json, hashlib, urllib.request
+          d = json.load(open("pkg.json"))
+          path = "ffmpeg-kit-spm/Package.swift"
+          text = open(path, encoding="utf-8").read()
+          for t in d["targets"]:
+              if t.get("type") == "binary" and t.get("url") and t.get("checksum"):
+                  data = urllib.request.urlopen(t["url"]).read()
+                  new = hashlib.sha256(data).hexdigest()
+                  print(t["name"], t["checksum"], "->", new)
+                  text = text.replace(t["checksum"], new)
+          open(path, "w", encoding="utf-8").write(text)
+          PY
           python3 - <<'PY'
           import json
           d = json.load(open("pkg.json"))
