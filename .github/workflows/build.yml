@@ -1,0 +1,63 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch FFmpegKit package
+        run: |
+          git clone --depth 1 https://github.com/davidmoore1/ffmpeg-kit-spm.git ffmpeg-kit-spm
+          swift package dump-package --package-path ffmpeg-kit-spm > pkg.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("pkg.json"))
+          libs = [p["name"] for p in d["products"] if "library" in p["type"]]
+          print("Products:", libs)
+          open("ffproduct.txt", "w").write(libs[0])
+          PY
+          sed -i '' "s/__FFPRODUCT__/$(cat ffproduct.txt)/" project.yml
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MTSConverter.xcodeproj \
+            -scheme MTSConverter \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -n 60
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/MTSConverter.app Payload/
+          zip -qr MTSConverter.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MTSConverter-ipa
+          path: MTSConverter.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
